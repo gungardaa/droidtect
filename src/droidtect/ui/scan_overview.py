@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from droidtect.domain.apk import ApkInspection
+from droidtect.domain.history import ApkIdentity
 from droidtect.domain.scan import (
     CheckResult,
     CheckStatus,
@@ -28,6 +28,7 @@ from droidtect.ui.widgets import (
     page_heading,
     read_only_value,
     scroll_page,
+    set_property,
     surface,
     text_label,
     wrapping_label,
@@ -87,6 +88,10 @@ class ScanOverview(QWidget):
         findings.setObjectName("openFindings")
         findings.clicked.connect(self.findings_requested)
         self._layout.addLayout(page_heading("Overview", findings))
+        self._storage = wrapping_label()
+        self._storage.setObjectName("resultStorageNotice")
+        self._storage.hide()
+        self._layout.addWidget(self._storage)
         self._content: QWidget | None = None
 
     def clear(self) -> None:
@@ -96,7 +101,12 @@ class ScanOverview(QWidget):
             self._content.deleteLater()
             self._content = None
 
-    def show_result(self, apk: ApkInspection, result: ScanResult) -> None:
+    def set_storage_notice(self, message: str, *, error: bool = False) -> None:
+        self._storage.setText(message)
+        self._storage.setVisible(bool(message))
+        set_property(self._storage, "state", "error" if error else "normal")
+
+    def show_result(self, apk: ApkIdentity, result: ScanResult) -> None:
         self.clear()
         body = QWidget()
         layout = QVBoxLayout(body)
@@ -108,7 +118,7 @@ class ScanOverview(QWidget):
         if result.status != ScanStatus.COMPLETED:
             notices = {
                 ScanStatus.PARTIAL: "Some checks could not finish or were outside their supported scope. Review their coverage below.",
-                ScanStatus.FAILED: "The selected scan did not complete. Review the failed checks, then retry from Scan setup.",
+                ScanStatus.FAILED: "The selected scan did not complete. Review the check coverage below.",
                 ScanStatus.CANCELLED: "The scan was stopped. Coverage shows which checks ran and which were cancelled.",
             }
             message = wrapping_label(notices[result.status])
@@ -159,7 +169,7 @@ class ScanOverview(QWidget):
         self._content = scroll_page(body)
         self._layout.addWidget(self._content, 1)
 
-    def _identity(self, apk: ApkInspection, result: ScanResult) -> QWidget:
+    def _identity(self, apk: ApkIdentity, result: ScanResult) -> QWidget:
         card, layout = surface()
         heading = QHBoxLayout()
         filename = ElidedLabel("identity")
@@ -171,12 +181,9 @@ class ScanOverview(QWidget):
         heading.addWidget(badge)
         layout.addLayout(heading)
         identity = ElidedLabel("supporting")
-        version = apk.manifest.version_name or (
-            str(apk.manifest.version_code)
-            if apk.manifest.version_code is not None
-            else "Unknown"
+        identity.set_value(
+            f"{apk.package_name or 'Unknown package'} · Version {apk.version}"
         )
-        identity.set_value(f"{apk.manifest.package_name} · Version {version}")
         layout.addWidget(identity)
         finished = result.ended_at.astimezone().strftime("%d %b %Y, %H:%M local")
         layout.addWidget(

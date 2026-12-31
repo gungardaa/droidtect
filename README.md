@@ -4,7 +4,7 @@ Droidtect is an open-source desktop project for local Android APK security revie
 
 ## Project status
 
-Phase 3 provides a desktop workflow from local APK import to static scan review. It includes scan setup, live progress, a coverage overview, searchable findings and read-only evidence. Scan history and reports are planned for later milestones.
+Phase 4 is the first usable local static-review milestone. Import an APK, run a static scan, review findings, reopen saved scans, and export JSON or HTML reports. The workflow runs offline after dependencies are installed.
 
 ## Run from source
 
@@ -31,6 +31,15 @@ The workspace opens at 1280 × 800 logical pixels and supports resizing to 1000 
 3. In **Overview**, review finding severity counts, check coverage and scan status. Select a coverage row for its reason, scope and evidence.
 4. Open **Findings** to search titles, rule IDs and evidence, or filter by severity, confidence or category. Select a row and choose **Open evidence** to read and copy its evidence and review its remediation. Use **Ctrl+F** to focus finding search. The table headers sort the results. Source, coverage and review filters appear when the result offers more than one value for that field.
 
+### Reopen scans and export reports
+
+1. In **Scan setup**, choose **Until deleted**, **30 days**, or **This session only** under **History retention**. **Until deleted** is the default. Retained scans save each completed check and the final result, including partial and cancelled scans.
+2. Open **History**, search by package, filename, version name or SHA-256, and select **Open scan**. The original APK is optional when reopening a scan. Select **Delete scan…** to remove a saved scan and its evidence from history.
+3. In **Reports**, choose HTML or JSON, select the findings to include, and optionally enable **Include redacted evidence and check observations**. Evidence is omitted by default. Every export includes input identity, profile, versions, check coverage and limitations. Check counts describe the full scan, and the findings section follows the selected scope.
+4. Select **Export report…** and choose a local destination. The app displays a copyable path after the save succeeds. HTML is self-contained and works in a browser offline.
+
+The JSON report has `schema_version: 1` and top-level `input`, `scan`, `selection`, `checks` and `findings` sections. `scan` records UTC timestamps, the profile, request limits and tool and rule-set versions. `checks` always represents coverage for the full profile. `selection` records the export's finding counts and evidence mode. Per-finding `evidence` and per-check `observations` appear when their inclusion is enabled.
+
 Each rule below is version `1.0.0`.
 
 | Rule | Output and scope |
@@ -52,28 +61,30 @@ uv run --locked ruff check src tests
 uv run --locked ruff format --check src tests
 ```
 
-The suite covers bounded intake, rule outcomes, evidence redaction, fingerprint reproducibility and the desktop workflow. Desktop cases include cancellation, partial and failed scans, zero findings, filters and sorting, long evidence, and preservation of the previous result after an unsuccessful import. Fixtures are generated in tests from [`tests/apk_fixture.py`](tests/apk_fixture.py). The base fixture declares `com.example.droidtectfixture`, version `1.2.3` / `42`, SDK levels `23` / `35`, and five components. Its SHA-256 is `06c548f55adedd278018d433f28e184bf2eed767422ac0985da77a6d9b068ace`.
+The suite covers bounded intake, rule outcomes, evidence redaction, history and report generation. Desktop cases include reopening a partial scan, cancellation, storage and export failures, finding selection, and confirmed per-scan deletion. Fixtures are generated in tests from [`tests/apk_fixture.py`](tests/apk_fixture.py). The base fixture declares `com.example.droidtectfixture`, version `1.2.3` / `42`, SDK levels `23` / `35`, and five components. Its SHA-256 is `06c548f55adedd278018d433f28e184bf2eed767422ac0985da77a6d9b068ace`.
 
 ### Verified environments
 
 | Environment | Python / Qt | Result |
 | --- | --- | --- |
-| Windows x64, build 26300 | 3.12.3 / 6.11.1 | 89 tests passed. Desktop workflow verified at 1280 × 800 and 1000 × 640. |
-| Ubuntu 26.04.1 LTS x86_64 under WSL2 with WSLg Wayland | 3.12.13 / 6.11.1 | 89 tests passed. Desktop workflow verified at 1280 × 800 and 1000 × 640. |
+| Windows x64, build 26300 | 3.12.3 / 6.11.1 | 99 tests passed. Two desktop sessions verified import, save, reopen and export at 1280 × 800 and 1000 × 640. |
+| Ubuntu 26.04.1 LTS x86_64 under WSL2 with WSLg Wayland | 3.12.13 / 6.11.1 | 99 tests passed. Two desktop sessions verified import, save, reopen and export at 1280 × 800 and 1000 × 640 inside a network-isolated namespace. |
 
 Both environments used uv 0.11.26 and passed the Ruff checks. Standalone Linux desktops and distribution installers are untested. The WSLg check used `QT_QPA_PLATFORM=wayland` and a separate Linux virtual environment via `UV_PROJECT_ENVIRONMENT`.
 
 ## Local data
 
-Qt resolves the user data directory as `%LOCALAPPDATA%\Droidtect` on Windows and `$XDG_DATA_HOME/Droidtect` on Linux. When `XDG_DATA_HOME` is unset, Qt uses `~/.local/share/Droidtect`. Phase 3 keeps the current APK inspection and latest scan in memory. [Qt standard paths](https://doc.qt.io/qt-6/qstandardpaths.html)
+Qt resolves the user data directory as `%LOCALAPPDATA%\Droidtect` on Windows and `$XDG_DATA_HOME/Droidtect` on Linux. When `XDG_DATA_HOME` is unset, Qt uses `~/.local/share/Droidtect`. The `history.sqlite3` database uses schema version 2 and stores normalized scan metadata, coverage, findings, review state and redacted evidence. The full APK inspection, archive listing and original file path stay in the current session. [Qt standard paths](https://doc.qt.io/qt-6/qstandardpaths.html)
+
+When Droidtect reads history or starts another retained scan, it cleans up expired scans and recovers results with saved checkpoints from runs left unfinished for at least two minutes. A recovered result shows the checks available and their actual coverage. Deleting or expiring a scan removes its records from Droidtect's database. The original APK, exported files and external backups remain under your control. The database and reports rely on local filesystem access controls and are unencrypted. Redaction limits disclosure of recognized credentials. Review filenames, package metadata and evidence before sharing a report.
 
 ## Planned capabilities
 
 - Expand the static rule catalog and inspect additional configuration resources.
 - Observe application behavior in a dedicated Android test emulator.
-- Reopen saved scans and record manual review notes.
+- Record manual review notes on saved findings.
 - Compare results across versions of an application.
-- Export security reports locally.
+- Export PDF reports.
 
 Automated findings can be incomplete or incorrect, and some issues require manual verification. Droidtect does not certify that an application is secure.
 
@@ -84,7 +95,7 @@ Automated findings can be incomplete or incorrect, and some issues require manua
 3. Start the scan and monitor progress.
 4. Inspect findings and supporting evidence.
 5. Optionally run dynamic analysis in an authorized test emulator.
-6. Save, compare or export the results.
+6. Save or export the results. Comparison is planned for a later milestone.
 
 ## Planned architecture
 
@@ -104,7 +115,7 @@ The security rules, analysis workflow and report model are developed for Droidte
 
 ## Development and releases
 
-The desktop uses a local APK inspection process and a static-check thread in `src/droidtect/app`. Shared data models live in `src/droidtect/domain`, the static orchestrator and rules in `src/droidtect/engine`, and views in `src/droidtect/ui`. The static engine consumes the normalized metadata from the imported snapshot. Local reporting and authorized emulator observations follow in later phases.
+The desktop uses a local APK inspection process and a static-check thread in `src/droidtect/app`. Shared data models live in `src/droidtect/domain`, the static orchestrator and rules in `src/droidtect/engine`, and views in `src/droidtect/ui`. The static engine consumes the normalized metadata from the imported snapshot. `src/droidtect/storage` manages SQLite migrations, retention and recovery. `src/droidtect/reports` renders JSON and HTML from the same selected data.
 
 ## Privacy and authorized use
 

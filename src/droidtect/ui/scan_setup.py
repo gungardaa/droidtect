@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
 
 from droidtect.app.scan_job import available_profiles
 from droidtect.domain.apk import ApkInspection
+from droidtect.domain.history import Retention
 from droidtect.domain.scan import ScanRequest
 from droidtect.ui.widgets import (
     page_heading,
@@ -22,7 +23,7 @@ from droidtect.ui.widgets import (
 
 
 class ScanSetup(QWidget):
-    start_requested = Signal(object)
+    start_requested = Signal(object, object)
 
     def __init__(self) -> None:
         super().__init__()
@@ -85,12 +86,25 @@ class ScanSetup(QWidget):
         content.addWidget(self._tools)
         layout.addWidget(card)
 
+        card, content = surface()
+        form = QFormLayout()
+        self._retention = QComboBox()
+        self._retention.setObjectName("scanRetention")
+        self._retention.setAccessibleName("History retention")
+        for option in Retention:
+            self._retention.addItem(str(option), option)
+        form.addRow(text_label("History retention", "supporting"), self._retention)
+        content.addLayout(form)
+        content.addWidget(
+            wrapping_label("Saved scans include redacted evidence in local history.")
+        )
+        layout.addWidget(card)
+
         defaults = ScanRequest()
         layout.addWidget(
             wrapping_label(
                 f"Runs locally with a {defaults.timeout_seconds:g}-second deadline and up to "
-                f"{defaults.max_observations_per_rule} evidence records per check. "
-                "The latest scan for this APK stays in memory."
+                f"{defaults.max_observations_per_rule} evidence records per check."
             )
         )
         layout.addStretch()
@@ -114,6 +128,7 @@ class ScanSetup(QWidget):
 
     def set_running(self, running: bool) -> None:
         self._profile.setEnabled(not running)
+        self._retention.setEnabled(not running)
         self._start.setEnabled(not running)
         self._set_notice(
             "Scan in progress. You can inspect the APK while the checks run."
@@ -123,6 +138,9 @@ class ScanSetup(QWidget):
 
     def show_error(self, message: str) -> None:
         self._set_notice(message, error=True)
+
+    def enable_start(self, enabled: bool) -> None:
+        self._start.setEnabled(enabled)
 
     def _set_notice(self, message: str, *, error: bool = False) -> None:
         self._notice.setText(message)
@@ -153,4 +171,7 @@ class ScanSetup(QWidget):
         self._readiness.setVisible(bool(gaps))
 
     def _request_scan(self) -> None:
-        self.start_requested.emit(ScanRequest(profile_id=self._profile.currentData()))
+        self.start_requested.emit(
+            ScanRequest(profile_id=self._profile.currentData()),
+            Retention(self._retention.currentData()),
+        )

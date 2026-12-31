@@ -1,3 +1,4 @@
+import json
 import sys
 from dataclasses import replace
 from threading import Event
@@ -9,11 +10,13 @@ from apk_fixture import manifest_bytes, review_manifest, write_apk
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QFileDialog,
     QFrame,
     QLabel,
     QLineEdit,
+    QListWidget,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
@@ -26,12 +29,21 @@ from droidtect.app.apk_job import ApkJob
 from droidtect.app.apk_service import inspect_apk
 from droidtect.app.startup import main
 from droidtect.domain.apk import ApkErrorCode, ApkInspectionError
+from droidtect.domain.history import Retention
 from droidtect.domain.scan import ScanContext
 from droidtect.engine.rules.registry import BUILTIN_REGISTRY, RuleRegistry
 from droidtect.engine.static_scan import run_static_scan
+from droidtect.storage.history import HistoryStore
 from droidtect.ui.apk_details import ApkDetails
 from droidtect.ui.findings import FindingsPage
 from droidtect.ui.main_window import MainWindow
+
+
+@pytest.fixture(autouse=True)
+def isolated_history(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        "droidtect.ui.main_window.local_data_directory", lambda: tmp_path / "history"
+    )
 
 
 @pytest.mark.parametrize(("width", "height"), [(1280, 800), (1000, 640)])
@@ -283,7 +295,7 @@ def test_scan_overview_shows_actual_counts_coverage_and_evidence(
 
 @pytest.mark.parametrize("close_window", [False, True])
 def test_static_checks_can_stop_while_the_desktop_processes_events(
-    qt_app, monkeypatch, review_apk, close_window
+    qt_app, monkeypatch, review_apk, close_window, tmp_path
 ):
     profile, rules = BUILTIN_REGISTRY.resolve("standard")
     running = Event()
@@ -343,6 +355,11 @@ def test_static_checks_can_stop_while_the_desktop_processes_events(
                 table.model().index(row, 2).data() == "Cancelled" for row in range(1, 6)
             )
             assert window.findChild(QPushButton, "importButton").isEnabled()
+        history = HistoryStore(tmp_path / "history" / "history.sqlite3")
+        entry = history.list()[0][0]
+        saved = history.open(entry.scan_id).result
+        assert saved.status == "Cancelled"
+        assert [finding.rule_id for finding in saved.findings] == ["DT-MAN-001"]
     finally:
         window.close()
         _wait_for(lambda: not window.isVisible())
@@ -625,3 +642,177 @@ def test_long_evidence_and_untrusted_markup_remain_readable_and_plain(
         assert page.findChild(QLabel, "findingDetailTitle").text() == title
     finally:
         page.close()
+
+
+@pytest.mark.parametrize("width,height", [(1000, 640), (1280, 800)])
+def test_history_reopens_partial_scan_and_exports_selected_evidence(
+    qt_app, monkeypatch, tmp_path, width, height
+):
+    apk = write_apk(tmp_path / "unsigned-review.apk", review_manifest())
+    data = tmp_path / "review-history"
+    window = MainWindow(data_directory=data)
+    window.resize(width, height)
+    window.show()
+    try:
+        window.findChild(QPushButton, "nav-history").click()
+        _wait_for(
+            lambda: _visible_label(
+                window,
+                "No saved scans yet",
+            )
+        )
+        _open_apk(window, monkeypatch, apk)
+        choice = window.findChild(QComboBox, "scanRetention")
+        choice.setCurrentIndex(choice.findData(Retention.THIRTY_DAYS))
+        window.findChild(QPushButton, "startScan").click()
+        _wait_for(lambda: _visible_label(window, "Saved to local history."))
+    finally:
+        window.close()
+        _wait_for(lambda: not window.isVisible())
+
+    apk.unlink()
+    reopened = MainWindow(data_directory=data)
+    reopened.resize(width, height)
+    reopened.show()
+    try:
+        reopened.findChild(QPushButton, "nav-history").click()
+        table = reopened.findChild(QTableView, "historyTable")
+        _wait_for(lambda: table.isVisible() and table.model().rowCount() == 1)
+        assert table.model().index(0, 4).data() == "Partial"
+        search = reopened.findChild(QLineEdit, "historySearch")
+        search.setText("filter out the APK")
+        _wait_for(
+            lambda: _visible_label(reopened, "No saved scans match these filters.")
+        )
+        search.clear()
+        open_scan = reopened.findChild(QPushButton, "openSavedScan")
+        _wait_for(open_scan.isEnabled)
+        QTest.keyClick(open_scan, Qt.Key_Space)
+        _wait_for(lambda: _visible_label(reopened, "Opened from local history."))
+        assert _visible_label(reopened, "3 findings")
+        assert not reopened.findChild(QPushButton, "nav-apk").isVisible()
+
+        reopened.findChild(QPushButton, "nav-reports").click()
+        assert _visible_label(reopened, "3 of 3 selected")
+        findings = reopened.findChild(QListWidget, "reportFindings")
+        findings.setCurrentRow(1)
+        QTest.keyClick(findings, Qt.Key_Space)
+        assert _visible_label(reopened, "2 of 3 selected")
+        evidence = reopened.findChild(QCheckBox, "includeReportEvidence")
+        assert not evidence.isChecked()
+        evidence.click()
+        combo = reopened.findChild(QComboBox, "reportFormat")
+        combo.setCurrentIndex(combo.findText("JSON report"))
+        save = reopened.findChild(QPushButton, "exportReport")
+        monkeypatch.setattr(
+            QFileDialog,
+            "getSaveFileName",
+            lambda *args: (str(tmp_path / "missing" / "results.json"), ""),
+        )
+        save.click()
+        _wait_for(
+            lambda: _visible_label(
+                reopened,
+                "The report could not be saved. Choose a writable folder and try again.",
+            )
+        )
+        assert not reopened.findChild(QLineEdit, "savedReportPath").isVisible()
+        destination = tmp_path / "results.json"
+        monkeypatch.setattr(
+            QFileDialog, "getSaveFileName", lambda *args: (str(destination), "")
+        )
+        save.click()
+        _wait_for(lambda: _visible_label(reopened, "Report saved."))
+        assert reopened.findChild(QLineEdit, "savedReportPath").text() == str(
+            destination
+        )
+        report = json.loads(destination.read_text(encoding="utf-8"))
+        assert [item["rule_id"] for item in report["findings"]] == [
+            "DT-MAN-001",
+            "DT-NET-001",
+        ]
+        assert all(item["evidence"] for item in report["findings"])
+
+        reopened.findChild(QPushButton, "nav-history").click()
+        delete = reopened.findChild(QPushButton, "deleteSavedScan")
+        _wait_for(delete.isEnabled)
+
+        def answer_delete(label):
+            dialog = qt_app.activeModalWidget()
+            assert isinstance(dialog, QMessageBox)
+            next(
+                button for button in dialog.buttons() if button.text() == label
+            ).click()
+
+        QTimer.singleShot(10, lambda: answer_delete("Cancel"))
+        delete.click()
+        assert table.model().rowCount() == 1
+        QTimer.singleShot(10, lambda: answer_delete("Delete scan"))
+        delete.click()
+        _wait_for(lambda: _visible_label(reopened, "Scan deleted from local history."))
+        assert table.model().rowCount() == 0
+        assert not reopened.findChild(QPushButton, "nav-reports").isVisible()
+        assert destination.is_file()
+    finally:
+        reopened.close()
+        _wait_for(lambda: not reopened.isVisible())
+
+
+@pytest.mark.parametrize("retain", [False, True])
+def test_scan_stays_exportable_without_writable_history(
+    qt_app, monkeypatch, tmp_path, review_apk, retain
+):
+    blocked = tmp_path / "not-a-directory"
+    blocked.write_text("blocked", encoding="utf-8")
+    window = MainWindow(data_directory=blocked)
+    window.show()
+    try:
+        _open_apk(window, monkeypatch, review_apk)
+        if not retain:
+            retention = window.findChild(QComboBox, "scanRetention")
+            retention.setCurrentIndex(retention.findData(Retention.SESSION))
+        window.findChild(QPushButton, "startScan").click()
+        _wait_for(lambda: _visible_label(window, "Static scan · Completed"))
+        notice = window.findChild(QLabel, "resultStorageNotice")
+        assert notice.text().startswith(
+            "The final result could not be saved."
+            if retain
+            else "Retained for this session."
+        )
+        window.findChild(QPushButton, "nav-reports").click()
+        assert window.findChild(QPushButton, "exportReport").isEnabled()
+        assert blocked.read_text(encoding="utf-8") == "blocked"
+    finally:
+        window.close()
+        _wait_for(lambda: not window.isVisible())
+
+
+def test_slow_checkpoint_does_not_hold_up_rule_evaluation(
+    qt_app, monkeypatch, review_apk
+):
+    entered = Event()
+    release = Event()
+    checkpoint = HistoryStore.checkpoint
+
+    def blocked_checkpoint(store, *args):
+        entered.set()
+        if not release.wait(12):
+            raise RuntimeError("test did not release the checkpoint")
+        checkpoint(store, *args)
+
+    monkeypatch.setattr(HistoryStore, "checkpoint", blocked_checkpoint)
+    window = MainWindow()
+    window.show()
+    try:
+        _open_apk(window, monkeypatch, review_apk)
+        window.findChild(QPushButton, "startScan").click()
+        _wait_for(entered.is_set)
+        _wait_for(lambda: _visible_label(window, "Finalizing scan…"), timeout=5)
+        assert not window.findChild(QPushButton, "cancelScan").isEnabled()
+        release.set()
+        _wait_for(lambda: _visible_label(window, "Saved to local history."))
+        assert _visible_label(window, "Static scan · Completed")
+    finally:
+        release.set()
+        window.close()
+        _wait_for(lambda: not window.isVisible())

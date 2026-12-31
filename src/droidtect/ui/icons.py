@@ -70,6 +70,18 @@ def workspace_icon(section: str) -> QIcon:
         elif section == "findings":
             painter.drawEllipse(QPointF(7.5, 7.5), 4.25, 4.25)
             painter.drawLine(QPointF(10.5, 10.5), QPointF(15, 15))
+        elif section == "history":
+            painter.drawEllipse(QPointF(9, 9), 6.3, 6.3)
+            painter.drawLine(QPointF(9, 5.2), QPointF(9, 9))
+            painter.drawLine(QPointF(9, 9), QPointF(12, 10.5))
+        elif section == "reports":
+            outline = QPainterPath(QPointF(4, 2.5))
+            for point in ((10, 2.5), (14, 6.5), (14, 15.5), (4, 15.5)):
+                outline.lineTo(*point)
+            outline.closeSubpath()
+            painter.drawPath(outline)
+            for y in (8.5, 11.75):
+                painter.drawLine(QPointF(6.5, y), QPointF(11.5, y))
         else:
             painter.drawRoundedRect(QRectF(4.75, 2.5, 8.5, 13), 2, 2)
             painter.drawLine(QPointF(8, 13), QPointF(10, 13))

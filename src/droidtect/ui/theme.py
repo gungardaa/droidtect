@@ -152,6 +152,8 @@ def apply_light_theme(application: QApplication) -> None:
             border-bottom: 1px solid {BORDER}; padding: 6px 8px;
         }}
         QTableView {{ border: 1px solid {BORDER}; gridline-color: {BORDER}; }}
+        QListWidget#reportFindings {{ border: 1px solid {BORDER}; }}
+        QListWidget#reportFindings::item {{ padding: 6px; }}
         QPlainTextEdit[role="evidence"] {{ border: 1px solid {BORDER}; padding: 5px; font-size: 13px; }}
         QPlainTextEdit[role="evidence"]:focus {{ border-color: {ACCENT}; }}
         QFrame#signingSummary {{ background: {SURFACE_MUTED}; }}
