@@ -1,0 +1,66 @@
+# Private planning documentation: only the root README.md is tracked.
+*.md
+!/README.md
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Build and local packaging outputs
+build/
+dist/
+
+# Tool and editor state
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+.env
+.env.*
+!.env.example
+
+# Local user settings, scan workspaces and evidence
+/.local/
+/data/
+/scan_data/
+/scans/
+/evidence/
+/artifacts/
+/reports/
+/exports/
+/tmp/
+/temp/
+*.sqlite
+*.sqlite3
+*.db
+*.db-shm
+*.db-wal
+
+# User-provided Android packages and extracted content
+*.apk
+*.aab
+*.xapk
+*.apks
+decompiled/
+extracted/
+
+# Do not use Git to store private signing materials
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+
+# Keep redistributable synthetic fixture source code under tests/fixtures.
+# Build fixture APKs during tests or manage an explicit approved exception later.
