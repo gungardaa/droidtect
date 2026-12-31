@@ -190,3 +190,4 @@ class JobEvent:
     rule_id: str | None = None
     check: CheckResult | None = None
     status: ScanStatus | None = None
+    result: ScanResult | None = None

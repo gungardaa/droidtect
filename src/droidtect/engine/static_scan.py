@@ -3,6 +3,7 @@
 import json
 import re
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from hashlib import sha256
 from math import isfinite
@@ -123,6 +124,27 @@ def run_static_scan(
     package = declared_package if _PACKAGE.fullmatch(declared_package) else None
     identity = package or context.apk_sha256
     checks: list[CheckResult] = []
+    running = ScanResult(
+        scan_id=scan_id,
+        apk_sha256=context.apk_sha256,
+        package_name=package,
+        request=request,
+        profile=profile,
+        rule_set_version=RULE_SET_VERSION,
+        tool_versions=context.tool_versions,
+        status=ScanStatus.RUNNING,
+        started_at=started,
+        ended_at=started,
+        limitations=_LIMITATIONS,
+        checks=tuple(
+            CheckResult(
+                rule.metadata,
+                CheckStatus.CANCELLED,
+                "The check did not finish before the scan stopped.",
+            )
+            for rule in rules
+        ),
+    )
 
     def emit(
         kind: JobEventKind,
@@ -132,6 +154,7 @@ def run_static_scan(
         check: CheckResult | None = None,
         status: ScanStatus | None = None,
         processed: int | None = None,
+        result: ScanResult | None = None,
     ) -> None:
         if on_event is not None:
             on_event(
@@ -145,10 +168,16 @@ def run_static_scan(
                     rule.metadata.rule_id if rule else None,
                     check,
                     status,
+                    result,
                 )
             )
 
-    emit(JobEventKind.JOB_STARTED, "Static checks started.", status=ScanStatus.RUNNING)
+    emit(
+        JobEventKind.JOB_STARTED,
+        "Static checks started.",
+        status=ScanStatus.RUNNING,
+        result=running,
+    )
     stopped: ScanStatus | None = None
     stop_reason = ""
     for rule in rules:
@@ -213,16 +242,9 @@ def run_static_scan(
         ScanStatus.CANCELLED: (JobEventKind.JOB_CANCELLED, "The scan was cancelled."),
     }
     kind, message = terminal_events[status]
-    result = ScanResult(
-        scan_id=scan_id,
-        apk_sha256=context.apk_sha256,
-        package_name=package,
-        request=request,
-        profile=profile,
-        rule_set_version=RULE_SET_VERSION,
-        tool_versions=context.tool_versions,
+    result = replace(
+        running,
         status=status,
-        started_at=started,
         ended_at=datetime.now(UTC),
         checks=tuple(checks),
         limitations=_LIMITATIONS + ((stop_reason,) if stop_reason else ()),
