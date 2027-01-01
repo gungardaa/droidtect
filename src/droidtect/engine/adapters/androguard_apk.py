@@ -166,6 +166,7 @@ def read_manifest(payload: bytes, component_limit: int) -> ApkManifest:
             cleartext=_boolean(application.get(ANDROID + "usesCleartextTraffic")),
             network_config_declared=ANDROID + "networkSecurityConfig"
             in application.attrib,
+            permission_declared=ANDROID + "permission" in application.attrib,
         )
         for child in application:
             if child.tag in COMPONENT_KINDS:

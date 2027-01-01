@@ -46,6 +46,7 @@ class RuleOutcome:
     reason: str
     matches: tuple[RuleMatch, ...] = ()
     observations: tuple[Evidence, ...] = ()
+    coverage_complete: bool = True
 
 
 @dataclass(frozen=True, slots=True)

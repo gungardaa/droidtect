@@ -10,6 +10,7 @@ from importlib.metadata import version
 from io import BytesIO
 from pathlib import Path
 from threading import Event
+from typing import BinaryIO
 
 from droidtect.domain.apk import (
     ApkErrorCode,
@@ -20,8 +21,8 @@ from droidtect.domain.apk import (
 from droidtect.engine.apk_archive import CHUNK_BYTES, check_directory, read_inventory
 
 
-def _snapshot(
-    path: Path, target: BytesIO, limit: int, check_cancelled: Callable[[], None]
+def copy_snapshot(
+    path: Path, target: BinaryIO, limit: int, check_cancelled: Callable[[], None]
 ) -> tuple[str, int]:
     digest = sha256()
     size = 0
@@ -102,7 +103,9 @@ def inspect_apk(
         ) from None
 
     with BytesIO() as snapshot:
-        digest, size = _snapshot(path, snapshot, limits.input_bytes, check_cancelled)
+        digest, size = copy_snapshot(
+            path, snapshot, limits.input_bytes, check_cancelled
+        )
         try:
             directory_offset, expected_count = check_directory(snapshot, limits)
             with zipfile.ZipFile(snapshot) as archive:

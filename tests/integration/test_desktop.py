@@ -461,7 +461,7 @@ def test_unsigned_apk_shows_partial_and_manifest_rerun_has_only_selected_checks(
         )
         assert any(
             label.isVisible()
-            and label.text().startswith("Manifest only · Rules v1.0.0")
+            and label.text().startswith("Manifest only · Rules v1.1.0")
             for label in window.findChildren(QLabel)
         )
     finally:

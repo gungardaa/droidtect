@@ -57,7 +57,7 @@ def test_standard_profile_runs_against_the_signed_synthetic_fixture(
     assert result.status == ScanStatus.COMPLETED
     assert result.apk_sha256 == inspection.sha256
     assert result.package_name == "com.example.droidtectfixture"
-    assert result.rule_set_version == "1.0.0"
+    assert result.rule_set_version == "1.1.0"
     assert dict(result.tool_versions) == {
         "androguard": "4.1.4",
         "cryptography": "51.0.1",

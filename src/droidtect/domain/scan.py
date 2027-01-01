@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from enum import StrEnum
 
-from droidtect.domain.apk import ApkInspection, ApkManifest, ApkSigning
+from droidtect.domain.apk import ApkEntry, ApkInspection, ApkManifest, ApkSigning
 
 
 class CheckStatus(StrEnum):
@@ -40,11 +40,16 @@ class Confidence(StrEnum):
 
 class ReviewStatus(StrEnum):
     UNREVIEWED = "Unreviewed"
+    CONFIRMED = "Confirmed"
+    FALSE_POSITIVE = "False positive"
+    ACCEPTED_RISK = "Accepted risk"
 
 
 class EvidenceSource(StrEnum):
     MANIFEST = "Android manifest"
     APK_SIGNING = "APK signing records"
+    ARCHIVE = "APK archive inventory"
+    SOURCE_LIKE = "JADX source-like output"
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,15 +90,32 @@ class RuleMetadata:
 
 
 @dataclass(frozen=True, slots=True)
+class SourceUnit:
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class SourceAnalysis:
+    status: CheckStatus = CheckStatus.UNSUPPORTED
+    reason: str = "No optional JADX output was available."
+    units: tuple[SourceUnit, ...] = ()
+    tool_version: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class ScanContext:
     apk_sha256: str
     manifest: ApkManifest
     signing: ApkSigning | None
     tool_versions: tuple[tuple[str, str], ...] = ()
+    entries: tuple[ApkEntry, ...] | None = None
+    source: SourceAnalysis = SourceAnalysis()
 
     @classmethod
     def from_inspection(cls, apk: ApkInspection) -> "ScanContext":
-        return cls(apk.sha256, apk.manifest, apk.signing, apk.tool_versions)
+        return cls(
+            apk.sha256, apk.manifest, apk.signing, apk.tool_versions, apk.entries
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,6 +150,8 @@ class Finding:
     references: tuple[RuleReference, ...]
     source: str = "static"
     review_status: ReviewStatus = ReviewStatus.UNREVIEWED
+    review_note: str = ""
+    reviewed_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,6 +161,7 @@ class CheckResult:
     reason: str
     findings: tuple[Finding, ...] = ()
     observations: tuple[Evidence, ...] = ()
+    coverage_complete: bool | None = None
 
     @property
     def rule_id(self) -> str:

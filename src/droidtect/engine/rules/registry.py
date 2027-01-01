@@ -1,9 +1,10 @@
 from droidtect.domain.scan import ScanProfile
 from droidtect.engine.rules.contract import Rule
+from droidtect.engine.rules.expanded import EXPANDED_RULES
 from droidtect.engine.rules.inventory import COMPONENTS, PERMISSIONS, SIGNING
 from droidtect.engine.rules.manifest import BACKUP, CLEARTEXT, DEBUGGABLE
 
-RULE_SET_VERSION = "1.0.0"
+RULE_SET_VERSION = "1.1.0"
 _BUILTINS = (DEBUGGABLE, BACKUP, COMPONENTS, PERMISSIONS, CLEARTEXT, SIGNING)
 _PROFILES = (
     ScanProfile(
@@ -13,6 +14,11 @@ _PROFILES = (
         "manifest",
         "Manifest only",
         tuple(rule.metadata.rule_id for rule in _BUILTINS if rule is not SIGNING),
+    ),
+    ScanProfile(
+        "expanded",
+        "Expanded",
+        tuple(rule.metadata.rule_id for rule in (*_BUILTINS, *EXPANDED_RULES)),
     ),
 )
 
@@ -44,5 +50,17 @@ class RuleRegistry:
             raise ValueError("The selected scan profile is unavailable.") from None
         return profile, tuple(self._rules[rule_id] for rule_id in profile.rule_ids)
 
+    def with_custom(self, rules: tuple[Rule, ...]) -> "RuleRegistry":
+        if not rules:
+            return self
+        ids = tuple(rule.metadata.rule_id for rule in rules)
+        profiles = tuple(
+            ScanProfile(profile.profile_id, profile.title, profile.rule_ids + ids)
+            if profile.profile_id == "expanded"
+            else profile
+            for profile in self.profiles
+        )
+        return RuleRegistry((*self._rules.values(), *rules), profiles)
 
-BUILTIN_REGISTRY = RuleRegistry(_BUILTINS, _PROFILES)
+
+BUILTIN_REGISTRY = RuleRegistry((*_BUILTINS, *EXPANDED_RULES), _PROFILES)

@@ -41,6 +41,7 @@ def _decode_policy(data: dict | None) -> ManifestPolicy | None:
             allow_backup=BooleanDeclaration(application["allow_backup"]),
             cleartext=BooleanDeclaration(application["cleartext"]),
             network_config_declared=application["network_config_declared"],
+            permission_declared=application.get("permission_declared"),
         )
         if application is not None
         else None,

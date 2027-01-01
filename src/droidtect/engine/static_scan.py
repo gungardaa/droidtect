@@ -14,6 +14,7 @@ from uuid import uuid4
 from droidtect.domain.scan import (
     CheckResult,
     CheckStatus,
+    EvidenceSource,
     Finding,
     JobEvent,
     JobEventKind,
@@ -44,6 +45,10 @@ _COVERED = {
 _LIMITATIONS = (
     "Results cover the selected static configuration checks on the imported APK.",
     "Runtime behavior, signature validity and app security require independent review.",
+)
+_EXPANDED_LIMITS = (
+    "Source-like output is best effort. Findings do not establish execution, reachability, or exploitation.",
+    "Dependency filenames are inventory markers. Advisory coverage requires verified identity, version and a dated dataset.",
 )
 
 
@@ -87,6 +92,9 @@ def _check_result(
             remediation=metadata.remediation,
             evidence=(match.evidence,),
             references=metadata.references,
+            source="source-like"
+            if match.evidence.source_kind == EvidenceSource.SOURCE_LIKE
+            else "static",
         )
     return CheckResult(
         metadata,
@@ -123,6 +131,9 @@ def run_static_scan(
     declared_package = context.manifest.package_name
     package = declared_package if _PACKAGE.fullmatch(declared_package) else None
     identity = package or context.apk_sha256
+    limitations = _LIMITATIONS + (
+        _EXPANDED_LIMITS if request.profile_id == "expanded" else ()
+    )
     checks: list[CheckResult] = []
     running = ScanResult(
         scan_id=scan_id,
@@ -135,7 +146,7 @@ def run_static_scan(
         status=ScanStatus.RUNNING,
         started_at=started,
         ended_at=started,
-        limitations=_LIMITATIONS,
+        limitations=limitations,
         checks=tuple(
             CheckResult(
                 rule.metadata,
@@ -247,7 +258,7 @@ def run_static_scan(
         status=status,
         ended_at=datetime.now(UTC),
         checks=tuple(checks),
-        limitations=_LIMITATIONS + ((stop_reason,) if stop_reason else ()),
+        limitations=limitations + ((stop_reason,) if stop_reason else ()),
     )
     emit(kind, message, status=status, processed=processed)
     return result

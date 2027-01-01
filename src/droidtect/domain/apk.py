@@ -61,6 +61,7 @@ class ApplicationPolicy:
     allow_backup: BooleanDeclaration
     cleartext: BooleanDeclaration
     network_config_declared: bool
+    permission_declared: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
